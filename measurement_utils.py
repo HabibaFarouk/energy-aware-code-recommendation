@@ -1,4 +1,5 @@
 import json
+import os
 import platform
 import re
 import subprocess
@@ -236,7 +237,28 @@ def _sample_workload(workload, energy_counter, logical_cores, interval_seconds):
     }, workload_result
 
 
+def _idle_baseline_max_seconds():
+    """Longest wall-clock time to spend measuring a single idle baseline.
+
+    Idle CPU package power is essentially constant, so a short idle sample is an
+    unbiased estimate of idle watts; the measured joules are then scaled up to
+    the paired workload's full duration (see _paired_idle). This keeps the same
+    net-energy metric while avoiding an idle sleep as long as the workload
+    itself, which for the CodeBERT runs doubled total wall-clock time.
+
+    Override with the IDLE_BASELINE_MAX_SECONDS environment variable; set it to
+    0 (or "none") to restore the original behaviour of idling for exactly as
+    long as the measured workload ran.
+    """
+    raw = os.environ.get("IDLE_BASELINE_MAX_SECONDS", "300").strip().lower()
+    if raw in {"", "0", "none", "full"}:
+        return None
+    return float(raw)
+
+
 def _paired_idle(duration, dataset, model, config, task, repetition, fold=None):
+    cap = _idle_baseline_max_seconds()
+    sampled_duration = duration if cap is None else min(duration, cap)
     energy_start = None
     if dataset["energy_counter"].backend is not None:
         energy_start = dataset["energy_counter"].snapshot()
@@ -244,11 +266,16 @@ def _paired_idle(duration, dataset, model, config, task, repetition, fold=None):
     with ProcessResourceSampler(
         dataset["logical_cores"], dataset["sampling_interval_seconds"]
     ) as sampler:
-        time.sleep(duration)
+        time.sleep(sampled_duration)
     elapsed = time.perf_counter() - started
     energy_end = None
     if dataset["energy_counter"].backend is not None:
         energy_end = dataset["energy_counter"].snapshot()
+    measured_joules = dataset["energy_counter"].delta_joules(energy_start, energy_end)
+    scale_factor = duration / elapsed if elapsed > 0 else 1.0
+    scaled_joules = (
+        measured_joules * scale_factor if measured_joules is not None else None
+    )
     row = {
         "dataset": dataset["dataset_name"],
         "model": model,
@@ -256,11 +283,15 @@ def _paired_idle(duration, dataset, model, config, task, repetition, fold=None):
         "task": "idle_baseline",
         "paired_task": task,
         "repetition": repetition,
-        "elapsed_seconds": elapsed,
+        # The duration this idle baseline represents (the paired workload's
+        # runtime), which is what actual_energy_joules has been scaled to.
+        "elapsed_seconds": duration,
         **sampler.results(),
-        "actual_energy_joules": dataset["energy_counter"].delta_joules(
-            energy_start, energy_end
-        ),
+        "actual_energy_joules": scaled_joules,
+        # Transparency: what was actually measured, and how it was scaled.
+        "idle_sampled_seconds": elapsed,
+        "idle_scale_factor": scale_factor,
+        "idle_measured_energy_joules": measured_joules,
         "energy_source": dataset["energy_counter"].backend,
         "energy_scope": dataset["energy_counter"].scope,
         "actual_energy_measurement": dataset["energy_counter"].backend is not None,

@@ -49,8 +49,20 @@ echo "=== CodeBERT: significant dataset, 5 training repetitions (half of 10 need
 python3 scripts/measure_codebert.py --dataset significant --reps 5
 echo
 
+echo "=== Pushing results to GitHub ==="
+# The node can be reclaimed and wiped at any time (and always is overnight), so
+# the run pushes its own results the moment it finishes rather than waiting for
+# someone to be awake and copy them off by hand. The credentials live only in
+# this node's local .git/config (set once via `git remote set-url`), never in
+# this file -- the repository is public.
+git add Results/resource_measurements/
+git commit -m "Add CodeBERT significant measurements from $(hostname) at $(date -Iseconds)" \
+    || echo "Nothing new to commit."
+git push
+echo "Results pushed to GitHub."
+echo
+
 echo "=== This chunk complete ==="
-echo "Results are under Results/resource_measurements/<run_id>/ inside $PROJECT_DIR."
-echo "Copy that run folder back to your laptop NOW, before freeing this allocation:"
-echo "  scp -P 10022 -r faroukh@coinbase.net.cit.tum.de:$PROJECT_DIR/Results/resource_measurements/<run_id> ."
-echo "Then run this same script again (fresh node + fresh clone) for the remaining 5 repetitions."
+echo "Results are under Results/resource_measurements/<run_id>/ inside $PROJECT_DIR,"
+echo "and have been pushed to GitHub -- run 'git pull' on your laptop to collect them."
+echo "Then run this same script again (fresh node + fresh clone) for the remaining repetitions."
