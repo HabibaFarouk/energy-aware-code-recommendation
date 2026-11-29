@@ -94,6 +94,32 @@ def _library_versions():
 
 
 class EnergyCounter:
+    """Reads CPU energy, correcting for RAPL counter wraparound.
+
+    The Linux powercap energy_uj counters are free-running and wrap back to
+    zero at max_energy_range_uj (~262 kJ per package on typical Intel parts).
+    Two snapshots taken far apart cannot reveal how many times the counter
+    wrapped in between, so reading only at the start and end of a long workload
+    silently discards one full counter range per wrap.
+
+    That is not hypothetical: a 6.06 h CodeBERT training run on the "validated"
+    dataset wrapped the package counter twice and was recorded as 96 kJ instead
+    of ~620 kJ, i.e. 4.40 W for a workload whose true draw was ~28.4 W -- below
+    the machine's 9.86 W idle, which is how the error was caught (it produced a
+    negative net energy once the idle baseline was subtracted).
+
+    The counters are therefore polled in a background thread and every wrap is
+    accumulated as it happens. snapshot() returns a cumulative, wrap-corrected
+    reading, so delta_joules() is a plain subtraction. Where no wrap occurs this
+    yields exactly the same result as the previous start/end differencing, so
+    measurements taken before this change remain directly comparable.
+    """
+
+    # The package counter wraps roughly every 2.5 h at ~28 W, and proportionally
+    # faster under heavier load. Polling every 30 s leaves a margin of well over
+    # two orders of magnitude while costing two small sysfs reads per interval.
+    RAPL_POLL_INTERVAL_SECONDS = 30.0
+
     def __init__(self, scaphandre_url=SCAPHANDRE_METRICS_URL):
         self.scaphandre_url = scaphandre_url
         self.rapl_counters = self._find_rapl_counters()
@@ -113,6 +139,59 @@ class EnergyCounter:
         else:
             self.backend = None
             self.scope = None
+
+        self._lock = threading.Lock()
+        self._accumulated_uj = None
+        self._last_raw_uj = None
+        self._poll_stop = None
+        self._poll_thread = None
+        if self.backend == "RAPL":
+            self._last_raw_uj = self._read_raw_uj()
+            self._accumulated_uj = [0] * len(self.rapl_counters)
+            self._poll_stop = threading.Event()
+            self._poll_thread = threading.Thread(
+                target=self._poll_loop, name="rapl-wrap-poller", daemon=True
+            )
+            self._poll_thread.start()
+
+    @property
+    def max_energy_range_joules(self):
+        """Wrap threshold of each counter, in joules (for run metadata)."""
+        return [maximum / 1_000_000 for _, maximum in self.rapl_counters]
+
+    @property
+    def counter_paths(self):
+        return [str(path) for path, _ in self.rapl_counters]
+
+    def _read_raw_uj(self):
+        return [
+            int(path.read_text(encoding="utf-8")) for path, _ in self.rapl_counters
+        ]
+
+    def _accumulate_locked(self):
+        """Fold any elapsed energy (including a wrap) into the running total."""
+        raw = self._read_raw_uj()
+        for index, ((_, maximum), previous, current) in enumerate(
+            zip(self.rapl_counters, self._last_raw_uj, raw)
+        ):
+            self._accumulated_uj[index] += (current - previous) % maximum
+        self._last_raw_uj = raw
+        return list(self._accumulated_uj)
+
+    def _poll_loop(self):
+        while not self._poll_stop.wait(self.RAPL_POLL_INTERVAL_SECONDS):
+            try:
+                with self._lock:
+                    self._accumulate_locked()
+            except OSError:
+                # A transient sysfs read failure must not kill the poller; the
+                # next tick picks the counter up again, and any wrap in between
+                # is still caught as long as reads resume within one wrap period.
+                pass
+
+    def close(self):
+        if self._poll_stop is not None:
+            self._poll_stop.set()
 
     @staticmethod
     def _find_rapl_counters():
@@ -141,11 +220,10 @@ class EnergyCounter:
         )
 
     def snapshot(self):
+        """Cumulative wrap-corrected energy (microjoules per counter)."""
         if self.backend == "RAPL":
-            return [
-                int(path.read_text(encoding="utf-8"))
-                for path, _ in self.rapl_counters
-            ]
+            with self._lock:
+                return self._accumulate_locked()
         if self.backend == "Scaphandre":
             return self._read_scaphandre_joules()
         return None
@@ -155,12 +233,37 @@ class EnergyCounter:
             return None
         if self.backend == "Scaphandre":
             return end - start
-        return sum(
-            ((end_value - start_value) % maximum) / 1_000_000
-            for (_, maximum), start_value, end_value in zip(
-                self.rapl_counters, start, end
-            )
+        # snapshot() already returns a monotonic running total, so no modular
+        # arithmetic here: every wrap was folded in when it occurred.
+        return (
+            sum(end_value - start_value for start_value, end_value in zip(start, end))
+            / 1_000_000
         )
+
+
+def _energy_backend_environment(energy_counter):
+    """Energy-backend details worth recording alongside each run.
+
+    The counter wrap threshold is captured so that any future anomaly can be
+    checked against it directly, instead of having to infer the value from the
+    hardware model after the fact.
+    """
+    return {
+        "energy_backend": energy_counter.backend,
+        "energy_scope": energy_counter.scope,
+        "rapl_counter_paths": energy_counter.counter_paths,
+        "rapl_max_energy_range_joules": energy_counter.max_energy_range_joules,
+        "rapl_poll_interval_seconds": (
+            EnergyCounter.RAPL_POLL_INTERVAL_SECONDS
+            if energy_counter.backend == "RAPL"
+            else None
+        ),
+        "rapl_wraparound_handling": (
+            "Counters polled continuously in a background thread; each wrap at "
+            "max_energy_range_uj is accumulated as it occurs, so multi-wrap "
+            "workloads are measured correctly."
+        ),
+    }
 
 
 class ProcessResourceSampler:
@@ -519,8 +622,9 @@ def initialize_resource_experiment(
         ),
         "sampling_interval_seconds": sampling_interval_seconds,
     }
-    _write_json_new(run_root / "environment.json", environment)
     energy_counter = EnergyCounter()
+    environment.update(_energy_backend_environment(energy_counter))
+    _write_json_new(run_root / "environment.json", environment)
     model_factories = None
     shared_model_hyperparameters = None
     run_metadata = {
@@ -824,8 +928,9 @@ def initialize_codebert_resource_experiment(
         "gpu_monitoring_included": False,
         "sampling_interval_seconds": sampling_interval_seconds,
     }
-    _write_json_new(run_root / "environment.json", environment)
     energy_counter = EnergyCounter()
+    environment.update(_energy_backend_environment(energy_counter))
+    _write_json_new(run_root / "environment.json", environment)
     datasets = {}
     for dataset_name, file_name in DATASET_FILES.items():
         dataset_path = processed_dir / file_name
