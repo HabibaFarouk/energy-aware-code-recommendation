@@ -58,8 +58,27 @@ echo "=== Pushing results to GitHub ==="
 git add Results/resource_measurements/
 git commit -m "Add CodeBERT validated measurements from $(hostname) at $(date -Iseconds)" \
     || echo "Nothing new to commit."
-git push
-echo "Results pushed to GitHub."
+# When two nodes run in parallel they both cloned before either had pushed, so
+# whichever finishes second is rejected as non-fast-forward. Each run writes to
+# its own timestamped directory, so there is never a real content conflict --
+# rebasing onto whatever landed first and retrying is always safe.
+pushed=no
+for attempt in 1 2 3 4 5; do
+    if git push; then
+        pushed=yes
+        break
+    fi
+    echo "Push rejected (another node likely pushed first); rebasing, attempt ${attempt}..."
+    git pull --rebase --no-edit || true
+    sleep $((attempt * 10))
+done
+if [ "$pushed" = yes ]; then
+    echo "Results pushed to GitHub."
+else
+    echo "WARNING: could not push results after 5 attempts. They are still on"
+    echo "this node under Results/resource_measurements/ -- retrieve them before"
+    echo "the node is reclaimed."
+fi
 echo
 
 echo "=== This chunk complete ==="
