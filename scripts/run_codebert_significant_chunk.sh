@@ -69,7 +69,12 @@ for attempt in 1 2 3 4 5; do
         break
     fi
     echo "Push rejected (another node likely pushed first); rebasing, attempt ${attempt}..."
-    git pull --rebase --no-edit || true
+    # --autostash is required: the training run overwrites tracked files under
+    # Data/Processed/models/, so the working tree is always dirty by this point
+    # and a plain rebase refuses to start ("cannot pull with rebase: You have
+    # unstaged changes"). Without it, whichever node loses the push race cannot
+    # recover on its own.
+    git pull --rebase --autostash --no-edit || true
     sleep $((attempt * 10))
 done
 if [ "$pushed" = yes ]; then
