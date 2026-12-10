@@ -1,0 +1,37 @@
+{
+  "run_id": "20261210T104900+0100_b31eaf4b",
+  "measurement_datetime": "2026-12-10T10:49:00.626083+01:00",
+  "operating_system": "Linux-6.12.38+deb13-amd64-x86_64-with-glibc2.41",
+  "system": "Linux",
+  "processor": "x86_64",
+  "physical_cpu_cores": 4,
+  "logical_cpu_threads": 8,
+  "cpu_frequency_mhz": 1325.26325,
+  "total_ram_gb": 125.703,
+  "available_ram_at_start_gb": 109.168,
+  "python_version": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+  "library_versions": {
+    "psutil": "7.2.2",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.10.0",
+    "xgboost": "3.4.1",
+    "torch": "2.15.0",
+    "transformers": "5.27.0",
+    "codecarbon": "3.3.3",
+    "pyarrow": "26.0.1"
+  },
+  "measurement_device": "CPU",
+  "gpu_monitoring_included": false,
+  "sampling_interval_seconds": 0.1,
+  "energy_backend": "RAPL",
+  "energy_scope": "CPU package counters exposed by Linux powercap.",
+  "rapl_counter_paths": [
+    "/sys/class/powercap/intel-rapl:0/energy_uj"
+  ],
+  "rapl_max_energy_range_joules": [
+    262143.32885
+  ],
+  "rapl_poll_interval_seconds": 30.0,
+  "rapl_wraparound_handling": "Counters polled continuously in a background thread; each wrap at max_energy_range_uj is accumulated as it occurs, so multi-wrap workloads are measured correctly."
+}
