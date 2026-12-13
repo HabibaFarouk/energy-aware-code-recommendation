@@ -1,0 +1,14 @@
+{
+  "run_id": "20261202T195000+0100_merged_testbed",
+  "dataset": "significant",
+  "runtime_and_process_resource_measurements_available": true,
+  "actual_energy_available": true,
+  "actual_energy_source": "RAPL",
+  "actual_energy_scope": "CPU package counters exposed by Linux powercap.",
+  "training_repetitions_requested": 10,
+  "inference_repetitions_requested": 10,
+  "inference_passes_per_repetition": 1,
+  "measurement_datetime": "2026-12-02T19:50:10.809310+01:00",
+  "results_directory": "Results/resource_measurements/20261202T195000+0100_merged_testbed/significant",
+  "note": "Merged from the LRZ/TUM testbed tabular run; the three feature configurations are concatenated into one file per task and remain distinguishable via the feature_config column."
+}

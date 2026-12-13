@@ -1,0 +1,29 @@
+{
+  "merged_run_id": "20261202T195000+0100_merged_testbed",
+  "created": "2026-12-02T19:50:10.809310+01:00",
+  "included": {
+    "tabular": {
+      "20261126T150242+0100_ff0d967d": "3 models x 3 feature configs x 2 datasets, 10 training + 10 inference repetitions, RAPL"
+    },
+    "codebert_validated": {
+      "20261130T121719+0100_7c3e4a58": "1 training repetition + 10 inference repetitions, RAPL, trixie/Python 3.13.5",
+      "20261201T111533+0100_94e62cf0": "1 training repetition + 10 inference repetitions, RAPL, trixie/Python 3.13.5",
+      "20261201T111550+0100_c38fe517": "1 training repetition + 10 inference repetitions, RAPL, trixie/Python 3.13.5"
+    },
+    "codebert_significant": {
+      "20261202T120320+0100_98601963": "5 training repetitions + 10 inference repetitions, RAPL, trixie/Python 3.13.5",
+      "20261202T120323+0100_a0a4ff87": "5 training repetitions + 10 inference repetitions, RAPL, trixie/Python 3.13.5"
+    }
+  },
+  "excluded": {
+    "20261128T101028+0000_52e38cca": "Superseded: ran on Debian bookworm / Python 3.11, inconsistent with all other runs.",
+    "20261129T120506+0000_eaf86bd0": "Superseded: training energy corrupted by RAPL counter overflow (recorded 4.40 W, below idle).",
+    "pre-2026-11-26 runs": "Executed on the author's laptop with CodeCarbon software estimates; no RAPL hardware counters."
+  },
+  "transformations": [
+    "Tabular: the three feature-configuration directories were concatenated into one CSV per dataset and task; feature_config is retained as a column.",
+    "CodeBERT: repetitions were renumbered sequentially across source runs so that repetition counts aggregate correctly.",
+    "A source_run_id column was added to every merged CSV.",
+    "No measurement values were altered."
+  ]
+}

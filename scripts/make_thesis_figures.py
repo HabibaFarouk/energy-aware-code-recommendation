@@ -31,7 +31,7 @@ MODELS = [
     ("codebert", "CodeBERT + LR head", "#f2a600", "D"),
 ]
 INK, MUTED, GRID = "#191919", "#666666", "#efefef"
-CONFIG = "combined"  # feature configuration used for the headline numbers
+CONFIG = "config_B"  # feature configuration used for the headline numbers (the one Notebook 04 selected)
 
 plt.rcParams.update({
     "font.size": 10, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
@@ -65,7 +65,12 @@ def figure_tradeoff():
     df = load_summary()
     fig, ax = plt.subplots(figsize=(7.2, 4.4))
     ax.axhline(0.5, color=MUTED, lw=1, ls="--")
-    ax.text(2.8e6, 0.503, "majority baseline (0.50)", color=MUTED, fontsize=8.5, ha="right")
+    # Derive the x-range from the data. Hard-coding it clipped Logistic
+    # Regression off the left edge as soon as the headline configuration
+    # changed and its training energy dropped below 10 J.
+    energies = df.training_energy_j_per_full_fit.dropna()
+    x_lo, x_hi = energies.min() / 3.0, energies.max() * 8.0
+    ax.text(x_hi / 1.08, 0.503, "majority baseline (0.50)", color=MUTED, fontsize=8.5, ha="right")
     for key, label, colour, marker in MODELS:
         row = df[df.key == key]
         if row.empty:
@@ -75,17 +80,17 @@ def figure_tradeoff():
                     yerr=r.roc_auc_std, fmt=marker, color=colour, ms=9,
                     mec=INK, mew=0.8, capsize=3, elinewidth=1.2, zorder=3)
         x, y = r.training_energy_j_per_full_fit, r.roc_auc_mean
-        off = {"logistic_regression": (0.78, 0.017, "center"),
+        off = {"logistic_regression": (1.0, 0.015, "center"),
                "random_forest": (1.5, -0.016, "left"),
-               "xgboost": (0.7, -0.002, "right"),
+               "xgboost": (1.0, -0.017, "center"),
                "codebert": (0.55, 0.004, "right")}[key]
         ax.text(x * off[0], y + off[1], label, color=INK, fontsize=9, ha=off[2])
     ax.set_xscale("log")
-    ax.set_xlim(10, 3e6)
+    ax.set_xlim(x_lo, x_hi)
     ax.set_ylim(0.48, 0.68)
     ax.set_xlabel("Training energy (J, log scale)")
     ax.set_ylabel("ROC-AUC (5-fold, grouped by problem)")
-    ax.set_title("More energy does not buy better predictions", loc="left",
+    ax.set_title("ROC-AUC against training energy, validated dataset", loc="left",
                  color=INK, fontsize=11)
     fig.tight_layout()
     fig.savefig(OUT / "fig1_quality_vs_energy.png", dpi=200)
@@ -123,7 +128,7 @@ def figure_executions():
     ax.set_yscale("log")
     ax.set_xlabel("Times the recommended code runs (per recommendation)")
     ax.set_ylabel("Recommendations needed to break even")
-    ax.set_title("CodeBERT: the more the code runs, the faster it pays back",
+    ax.set_title("Break-even recommendations by executions per recommendation",
                  loc="left", color=INK, fontsize=11)
     ax.legend(frameon=False, loc="upper right", title="Solid: N (conservative)  Dashed: n (optimistic)",
               title_fontsize=8.5, fontsize=9)
@@ -188,7 +193,7 @@ def figure_accuracy_by_gap():
     ax.set_xticklabels([f"{l}\n(n={int(c):,})" for l, c in zip(LABELS, counts)])
     ax.set_xlabel("Absolute energy difference between the two versions (J)")
     ax.set_ylabel("Accuracy (out-of-fold, 95% interval)")
-    ax.set_title("Models only work when the energy gap is large", loc="left",
+    ax.set_title("Out-of-fold accuracy by energy gap, validated dataset", loc="left",
                  color=INK, fontsize=11)
     ax.legend(frameon=False, fontsize=9, loc="upper left")
     fig.tight_layout()

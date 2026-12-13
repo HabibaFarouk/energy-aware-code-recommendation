@@ -1,0 +1,28 @@
+{
+  "dataset": "validated",
+  "run_id": "20261213T164735+0100_merged_testbed",
+  "encoder_frozen": true,
+  "measurement_device": "CPU",
+  "training_encoder_loading_included": true,
+  "inference_encoder_loading_included": false,
+  "gpu_monitoring_included": false,
+  "energy_source": "RAPL",
+  "actual_energy_available": true,
+  "training_measurements": "training_measurements.csv",
+  "inference_measurements": "inference_measurements.csv",
+  "external_power_meter_template": "Results/resource_measurements/20261202T195000+0100_merged_testbed/external_power_meter_manual_entry.csv",
+  "prepared_dataset": "Data/Processed/prepared_training_dataset.parquet",
+  "source_runs": [
+    "20261130T121719+0100_7c3e4a58",
+    "20261201T111533+0100_94e62cf0",
+    "20261201T111550+0100_c38fe517",
+    "20261210T134003+0100_2d03025a",
+    "20261210T134008+0100_053a02ba",
+    "20261211T110244+0100_5488b686",
+    "20261211T110253+0100_e47cec2c",
+    "20261212T103044+0100_a6d61650",
+    "20261212T103053+0100_66a5f8c8",
+    "20261212T173618+0100_3d049046"
+  ],
+  "note": "Repetitions renumbered sequentially across the source runs so that repetition counts aggregate correctly."
+}
