@@ -8,9 +8,9 @@ identical -- only *where* it runs differs (see measure_tabular_models.py's
 module docstring for why the testbed gives real RAPL hardware energy instead of
 a laptop's software estimate).
 
-Per supervisor feedback: training is repeated 3 times on the validated dataset
-(the larger, whole dataset) and 10 times on the significant dataset (the
-smaller one). Each repetition re-runs the complete
+Per supervisor feedback (updated 9 Dec 2026): training is repeated 10 times on
+both the validated dataset (the larger, whole dataset) and the significant
+dataset (the smaller one). Each repetition re-runs the complete
 grouped-training workload (tokenizer/encoder loading, frozen-encoder embedding
 extraction, five-fold grouped fitting, and the final full-data fit) -- this is
 the expensive part, so expect this script to take a while; time one dataset's
@@ -73,9 +73,9 @@ INFERENCE_SAMPLE_PAIRS = 100
 INFERENCE_REPETITIONS = 10
 PROCESS_SAMPLING_INTERVAL_SECONDS = 0.1
 
-# Per supervisor feedback: validated=3 repetitions, significant=10 repetitions.
+# Per supervisor feedback (9 Dec 2026): validated=10 repetitions, significant=10 repetitions.
 TRAINING_REPETITIONS_BY_DATASET = {
-    "validated": 3,
+    "validated": 10,
     "significant": 10,
 }
 
@@ -99,7 +99,7 @@ def parse_args():
         default=None,
         help="Override the number of training repetitions for the selected "
         "dataset (requires --dataset). Default: use the value from "
-        "TRAINING_REPETITIONS_BY_DATASET (validated=3, significant=10).",
+        "TRAINING_REPETITIONS_BY_DATASET (validated=10, significant=10).",
     )
     args = parser.parse_args()
     if args.reps is not None and args.dataset is None:

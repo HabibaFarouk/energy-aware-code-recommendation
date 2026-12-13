@@ -3,8 +3,8 @@
 # "validated" dataset (~4-4.5h including setup, fits one 6h testbed
 # reservation).
 #
-# Run this SAME script 3 separate times (3 separate testbed reservations) to
-# get all 3 repetitions supervisor feedback asked for. Each run writes to its
+# Run this SAME script 10 separate times (10 separate testbed reservations) to
+# get all 10 repetitions supervisor feedback asked for. Each run writes to its
 # own fresh, timestamped results folder -- nothing gets overwritten, so just
 # copy each run's folder back to your laptop before freeing that allocation.
 #
@@ -45,7 +45,7 @@ pip install --quiet -r scripts/requirements.txt
 echo "Environment ready."
 echo
 
-echo "=== CodeBERT: validated dataset, 1 training repetition (one of 3 needed) ==="
+echo "=== CodeBERT: validated dataset, 1 training repetition (one of 10 needed) ==="
 python3 scripts/measure_codebert.py --dataset validated --reps 1
 echo
 
