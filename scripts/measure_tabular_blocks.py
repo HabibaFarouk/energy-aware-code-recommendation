@@ -33,6 +33,7 @@ The validated dataset is always measured first, so stopping early still leaves
 the numbers Table 4.3 needs. Expect roughly one hour per dataset.
 """
 import argparse
+import shutil
 import sys
 import time
 from datetime import datetime
@@ -133,17 +134,25 @@ def main():
     parser.add_argument("--min-block-seconds", type=float, default=MIN_BLOCK_SECONDS)
     args = parser.parse_args()
 
-    # The repository does not ship the fitted fold models: *.joblib and
-    # Data/Processed/models/ are both gitignored because of their size. On a
-    # freshly cloned testbed node they therefore have to be rebuilt, or
-    # initialize_resource_experiment refuses to start. This refits them from the
-    # same parquet data with the same seeds, and happens outside any measured
-    # block, so it cannot affect the energy figures.
-    if not (ROOT / "Data" / "Processed" / "models").is_dir():
-        print("Fitted fold models are not present (they are not tracked in git).")
-        print("Rebuilding them from Data/Processed before measuring ...")
-        export_saved_group_fold_models(ROOT)
-        print("Fold models rebuilt.\n")
+        # The repository does not ship the fitted fold models: *.joblib is
+    # gitignored because of their size, so they have to be fitted on the node.
+    # A node may also still hold a checkout from an earlier run, whose models
+    # were pickled by a different scikit-learn and do not load here (the
+    # decision-tree layout changed between 1.9 and 1.10). Since
+    # export_saved_group_fold_models reuses any model file it finds rather than
+    # refitting, those have to be removed first. training_metadata.json is kept,
+    # because the exporter reads the feature configuration, hyperparameters and
+    # seeds from it, and the fold assignment still comes from the saved
+    # out-of-fold predictions, so the folds are the ones the thesis reports.
+    # All of this happens before any measured block and cannot affect the
+    # energy figures.
+    models_root = ROOT / "Data" / "Processed" / "models"
+    for stale in sorted(models_root.glob("*/*/fold_models")):
+        print(f"Removing fold models left by an earlier environment: {stale}")
+        shutil.rmtree(stale)
+    print("Fitting fold models in this environment ...")
+    export_saved_group_fold_models(ROOT)
+    print("Fold models ready.\n")
 
     state = initialize_resource_experiment(
         ROOT,
