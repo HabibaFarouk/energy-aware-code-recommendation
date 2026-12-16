@@ -28,7 +28,7 @@ The four places most relevant to the measurement and the analysis:
 
 | Question | Where |
 |---|---|
-| How are `s`, `l` and `p` derived from the out-of-fold predictions? | `Notebooks/06_final_analysis.ipynb`, break-even section; output in `Results/break_even_analysis.csv` |
+| How are `s`, `l` and `p` derived from the out-of-fold predictions? | `Notebooks/06_final_analysis.ipynb`, break-even section; output in `Results/break_even_analysis.csv`. `scripts/recompute_break_even.py` reproduces it and adds a second reference |
 | How are the 15 static features computed? | `Notebooks/03_feature_engineering.ipynb`, cell 1 (`extract_static_features`), copied verbatim into `scripts/measure_feature_extraction.py` so the measured code is the code that produced the features |
 | How is energy measured, and how is the idle baseline handled? | `measurement_utils.py`: `EnergyCounter` (RAPL, polled every 30 s for wraparound) and `_paired_idle` (sampled after each task for its own duration, capped at 300 s, then scaled) |
 | Which runs are used, which are excluded, and why? | `Results/resource_measurements/<newest>_merged_testbed/merge_provenance.json`; excluded runs are kept, not deleted, under `Results/archive_excluded/` with a README |
@@ -172,6 +172,23 @@ These reuse the exact same `measurement_utils.py` / `experiment_utils.py` functi
 
 - [scripts/make_thesis_figures.py](scripts/make_thesis_figures.py)
   Regenerates the three thesis figures from the result CSVs and the out-of-fold predictions.
+
+The three scripts below run on the laptop, not the testbed, because they read the parquet data.
+They re-use measurements rather than making new ones, and fit nothing:
+
+- [scripts/compute_zero_cost_baselines.py](scripts/compute_zero_cost_baselines.py)
+  Scores the strategies that cost nothing to train — keeping the original submission, choosing at
+  random, and one-line rules such as "prefer the version with fewer tokens" — so the models can be
+  compared against what is free. Also reports what it costs to run both versions and measure them.
+
+- [scripts/recompute_break_even.py](scripts/recompute_break_even.py)
+  Recomputes break-even against two references: the status quo, which is what Notebook 06 uses, and
+  arbitrary choice, which removes the benchmark's ordering. Writes `Results/break_even_recomputed.csv`.
+  Its status-quo rows reproduce Notebook 06 exactly, which is the check that it is correct.
+
+- [scripts/bootstrap_break_even.py](scripts/bootstrap_break_even.py)
+  Confidence intervals for the above, resampling whole problems rather than pairs. Writes
+  `Results/break_even_bootstrap.csv`.
 
 - `scripts/run_*_chunk.sh` and [scripts/run_testbed_measurements.sh](scripts/run_testbed_measurements.sh)
   The bash files passed to `pos commands launch <node> --infile scripts/<file>.sh`. Each sets up a virtual environment, checks that RAPL counters are visible on the node, runs its measurement, and pushes the results back to this repository so they survive the nightly node wipe. Credentials live only in the node's local git config and are never committed.
