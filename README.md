@@ -16,6 +16,30 @@ The project addresses three main research questions:
 - RQ2: What is the trade-off between predictive quality and energy use?
 - RQ3: How many correct recommendations are needed before the energy saved outweighs the energy spent?
 
+## For reviewers: where to find things
+
+**The notebooks prepare the data, produce the quality results and do the analysis. Every
+energy measurement reported in the thesis comes from the scripts in `scripts/`, run on the
+LRZ testbed.** Earlier versions of this project measured energy locally with CodeCarbon,
+inside the notebooks. That approach was replaced once testbed access was available; what
+remains of it is marked as superseded and is not the source of any reported figure.
+
+The four places most relevant to the measurement and the analysis:
+
+| Question | Where |
+|---|---|
+| How are `s`, `l` and `p` derived from the out-of-fold predictions? | `Notebooks/06_final_analysis.ipynb`, break-even section; output in `Results/break_even_analysis.csv` |
+| How are the 15 static features computed? | `Notebooks/03_feature_engineering.ipynb`, cell 1 (`extract_static_features`), copied verbatim into `scripts/measure_feature_extraction.py` so the measured code is the code that produced the features |
+| How is energy measured, and how is the idle baseline handled? | `measurement_utils.py`: `EnergyCounter` (RAPL, polled every 30 s for wraparound) and `_paired_idle` (sampled after each task for its own duration, capped at 300 s, then scaled) |
+| Which runs are used, which are excluded, and why? | `Results/resource_measurements/<newest>_merged_testbed/merge_provenance.json`; excluded runs are kept, not deleted, under `Results/archive_excluded/` with a README |
+
+Two things worth knowing before reading the numbers:
+
+- **The current merged run is the newest `*_merged_testbed` folder** under `Results/resource_measurements/`. Notebook 06 picks the newest folder with a complete set of measurements, so it needs no editing when a new merge is made. It holds ten CodeBERT repetitions on the validated dataset.
+- **The reported feature configuration is B** (the 15 difference features), which is what `Data/Processed/models/<dataset>/training_metadata.json` records as selected. All three configurations were measured and are reported in the thesis appendix.
+
+Energy is reported on two boundaries throughout: *model-only* (the model's own training or inference) and *end-to-end* (including turning source code into model input). For CodeBERT the two coincide, because encoding is already inside its measurement. `scripts/compute_end_to_end_breakeven.py` combines them.
+
 ## Where things run: laptop vs. testbed
 
 This project runs in two places, and it is important to keep them separate:
@@ -111,13 +135,15 @@ Measured energy, runtime, and memory are not used as model features because they
 6. [05b_codebert_quality_only.ipynb](Notebooks/05b_codebert_quality_only.ipynb)
    Trains the frozen CodeBERT embedding model with a Logistic Regression head **once** per dataset, to get accuracy/ROC-AUC quickly without the cost of repeated embedding extraction. Use this for CodeBERT's quality numbers on your laptop.
 
-7. [05_codebert_training_measurements.ipynb](Notebooks/05_codebert_training_measurements.ipynb)
-   The full repeated-measurement version of step 6: trains CodeBERT embeddings 3 times (validated) / 10 times (significant), measuring runtime, CPU, memory, and available hardware-energy readings each time. This is slow (full embedding extraction repeated 3x/10x) and, like step 4's Cells 9-10, is superseded by the testbed script `scripts/measure_codebert.py` for the thesis's final reported numbers; keep this notebook mainly as a reference/fallback if testbed access is delayed.
+   The local CodeBERT measurement notebook that used to sit here has moved to
+   [Notebooks/archive/](Notebooks/archive/README.md), with a note explaining what replaced it.
+   Its quality numbers are produced by step 6 above and its energy numbers by
+   `scripts/measure_codebert.py`.
 
 8. [06_final_analysis.ipynb](Notebooks/06_final_analysis.ipynb)
    Reads the saved artifacts for both datasets and model families and evaluates predictive quality, measured energy trade-offs, and break-even points. It distinguishes direct sensor measurements from unavailable energy readings and linear inference extrapolations.
 
-`Notebooks/07_codebert_1024_experiment.ipynb` is an archival note only. Its former experiment changed pretrained positional embeddings and is not part of the current pipeline. Existing `codebert_1024` results and model files are historical and must not be interpreted as current 512-token results.
+Any `codebert_1024` results and model files still present under `Results/` are historical. They came from an earlier experiment that changed the pretrained positional embeddings, are not part of the current pipeline, and must not be read as current 512-token results.
 
 ## Testbed scripts (run on LRZ baltikum/kaunas, not your laptop)
 
@@ -127,15 +153,33 @@ These reuse the exact same `measurement_utils.py` / `experiment_utils.py` functi
   Measures Logistic Regression, Random Forest, and XGBoost training/inference energy, repeated 10 times per model/feature-configuration/dataset, per supervisor feedback.
 
 - [scripts/measure_codebert.py](scripts/measure_codebert.py)
-  Measures CodeBERT training/inference energy: 3 repetitions on the validated dataset (the larger, whole dataset), 10 repetitions on the significant dataset (the smaller one), per supervisor feedback.
+  Measures CodeBERT training/inference energy. One repetition per invocation; ten repetitions were accumulated across separate testbed runs and merged (see `merge_provenance.json`). A single validated repetition takes about 6.1 hours.
 
-- [scripts/run_testbed_measurements.sh](scripts/run_testbed_measurements.sh)
-  The bash file to pass to `pos commands launch nodeA --infile scripts/run_testbed_measurements.sh`. Sets up a Python virtual environment, checks whether RAPL hardware energy counters are visible on the node, and runs both measurement scripts in sequence.
+- [scripts/measure_feature_extraction.py](scripts/measure_feature_extraction.py)
+  Measures the energy of static feature extraction, both over the whole dataset (the one-off cost of preparing training data) and over a sample of pairs (the per-recommendation cost). Without this the tabular models and CodeBERT are costed on different boundaries. The extraction function is copied verbatim from Notebook 03.
+
+- [scripts/measure_tabular_blocks.py](scripts/measure_tabular_blocks.py)
+  Re-measures tabular training and inference in blocks of at least 30 s, since a single Logistic Regression fit takes under a second and sits near the resolution of a 30 s polling interval. Ten blocks per model, each idle-paired, so a standard deviation can be reported. Rebuilds the fitted fold models first if they are absent, as they are not tracked in git.
+
+- [scripts/merge_validated_runs.py](scripts/merge_validated_runs.py)
+  Merges separate testbed runs into one folder for Notebook 06, renumbering repetitions and recording every included and excluded run in `merge_provenance.json`. Has a `--dry-run` mode. Alters no measured value.
+
+- [scripts/archive_excluded_runs.py](scripts/archive_excluded_runs.py)
+  Moves runs that the thesis does not use into `Results/archive_excluded/`, with a README giving the reason for each. Nothing is deleted.
+
+- [scripts/compute_end_to_end_breakeven.py](scripts/compute_end_to_end_breakeven.py)
+  Combines the model measurements with the feature-extraction measurements and recomputes break-even on both cost boundaries.
+
+- [scripts/make_thesis_figures.py](scripts/make_thesis_figures.py)
+  Regenerates the three thesis figures from the result CSVs and the out-of-fold predictions.
+
+- `scripts/run_*_chunk.sh` and [scripts/run_testbed_measurements.sh](scripts/run_testbed_measurements.sh)
+  The bash files passed to `pos commands launch <node> --infile scripts/<file>.sh`. Each sets up a virtual environment, checks that RAPL counters are visible on the node, runs its measurement, and pushes the results back to this repository so they survive the nightly node wipe. Credentials live only in the node's local git config and are never committed.
 
 - [scripts/requirements.txt](scripts/requirements.txt)
   Starter dependency list for the testbed's Python environment. Replace with the exact versions from your laptop (`pip freeze`) before a real measurement run, so the testbed measures the same library versions used for the quality results.
 
-**Prerequisite:** the testbed scripts expect `Data/Processed/` to already exist — i.e. Notebooks 01–03 must be run locally first, and the resulting project folder (including `Data/Processed/`) copied onto the testbed node before launching these scripts.
+**Prerequisite:** the testbed scripts expect `Data/Processed/` to exist, so Notebooks 01-03 must have been run and their output committed. In practice the node clones this repository, which already contains the processed parquet files. The fitted fold models under `Data/Processed/models/` are *not* committed, so `scripts/measure_tabular_blocks.py` rebuilds them on the node before measuring.
 
 ## Data sources and labels
 

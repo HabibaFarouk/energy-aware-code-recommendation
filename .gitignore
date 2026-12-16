@@ -28,8 +28,15 @@ Thumbs.db
 
 Data/Raw/public_classified_smells.jsonl 
 
-# Large CodeBERT model files
-Data/Processed/models/
+# Large CodeBERT model files. The fitted fold models themselves stay out (they
+# are large and *.joblib is ignored above), but training_metadata.json is kept:
+# it records the selected feature configuration, the hyperparameters and the
+# random seeds for every model, and without it the reported runs cannot be
+# reproduced. Written as three rules because git cannot re-include a file whose
+# parent directory is excluded.
+Data/Processed/models/**
+!Data/Processed/models/**/
+!Data/Processed/models/**/training_metadata.json
 
 # Large raw dataset
 Data/Raw/public_validated_smells.jsonl
