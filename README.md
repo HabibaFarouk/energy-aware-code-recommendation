@@ -132,7 +132,7 @@ Measured energy, runtime, and memory are not used as model features because they
 5. [04b_swap_sensitivity_check.ipynb](Notebooks/04b_swap_sensitivity_check.ipynb)
    Measures accuracy **before** (original, un-swapped V0/V1 order) and **after** (the randomized order used everywhere else) swapping, for the same models and cross-validation. Added per supervisor feedback.
 
-6. [05b_codebert_quality_only.ipynb](Notebooks/05b_codebert_quality_only.ipynb)
+6. [05_codebert_quality.ipynb](Notebooks/05_codebert_quality.ipynb)
    Trains the frozen CodeBERT embedding model with a Logistic Regression head **once** per dataset, to get accuracy/ROC-AUC quickly without the cost of repeated embedding extraction. Use this for CodeBERT's quality numbers on your laptop.
 
    The local CodeBERT measurement notebook that used to sit here has moved to
