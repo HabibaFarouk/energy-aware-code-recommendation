@@ -61,6 +61,7 @@ from measurement_utils import (  # noqa: E402
     _paired_idle,
     _sample_workload_with_codecarbon,
     _write_csv_new,
+    export_saved_group_fold_models,
     initialize_resource_experiment,
 )
 
@@ -131,6 +132,18 @@ def main():
                              "validated first.")
     parser.add_argument("--min-block-seconds", type=float, default=MIN_BLOCK_SECONDS)
     args = parser.parse_args()
+
+    # The repository does not ship the fitted fold models: *.joblib and
+    # Data/Processed/models/ are both gitignored because of their size. On a
+    # freshly cloned testbed node they therefore have to be rebuilt, or
+    # initialize_resource_experiment refuses to start. This refits them from the
+    # same parquet data with the same seeds, and happens outside any measured
+    # block, so it cannot affect the energy figures.
+    if not (ROOT / "Data" / "Processed" / "models").is_dir():
+        print("Fitted fold models are not present (they are not tracked in git).")
+        print("Rebuilding them from Data/Processed before measuring ...")
+        export_saved_group_fold_models(ROOT)
+        print("Fold models rebuilt.\n")
 
     state = initialize_resource_experiment(
         ROOT,
