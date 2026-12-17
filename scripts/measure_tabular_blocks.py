@@ -33,6 +33,7 @@ The validated dataset is always measured first, so stopping early still leaves
 the numbers Table 4.3 needs. Expect roughly one hour per dataset.
 """
 import argparse
+import json
 import shutil
 import sys
 import time
@@ -146,11 +147,21 @@ def main():
     # out-of-fold predictions, so the folds are the ones the thesis reports.
     # All of this happens before any measured block and cannot affect the
     # energy figures.
+    # Only the configuration named in each dataset's training_metadata.json can
+    # be refitted here, because export_saved_group_fold_models builds that one
+    # and no other. The fold models of the remaining configurations come from
+    # the repository and were pickled by an older scikit-learn, so they cannot
+    # be loaded in this environment -- but initialize_resource_experiment only
+    # checks that they exist, and this script measures the configuration that
+    # Chapter 4 reports, so they are left in place. Deleting them would leave
+    # nothing to rebuild them from and the run would stop before measuring.
     models_root = ROOT / "Data" / "Processed" / "models"
-    for stale in sorted(models_root.glob("*/*/fold_models")):
-        print(f"Removing fold models left by an earlier environment: {stale}")
-        shutil.rmtree(stale)
-    print("Fitting fold models in this environment ...")
+    for metadata_path in sorted(models_root.glob("*/training_metadata.json")):
+        reported = json.loads(metadata_path.read_text(encoding="utf-8"))["feature_config"]
+        stale = metadata_path.parent / reported / "fold_models"
+        if stale.is_dir():
+            print(f"Refitting {stale.parent.parent.name}/{reported} in this environment")
+            shutil.rmtree(stale)
     export_saved_group_fold_models(ROOT)
     print("Fold models ready.\n")
 
