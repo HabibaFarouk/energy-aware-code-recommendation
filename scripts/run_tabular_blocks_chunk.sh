@@ -18,6 +18,17 @@ set -euo pipefail
 PROJECT_DIR="${PROJECT_DIR:-$HOME/energy-aware-code-recommendation}"
 cd "$PROJECT_DIR"
 
+# The node's checkout is made once, by the bootstrap after a reboot, and is not
+# refreshed by later launches. A node that has been up for a while therefore
+# runs whatever the code was when it booted, which silently repeats fixed bugs.
+# Fetch and reset to the newest commit before measuring. Untracked files survive
+# a hard reset, so results already written on this node are not lost.
+echo "=== Updating the checkout ==="
+git fetch origin
+git reset --hard origin/main
+git log -1 --format='now at %h %ad %s' --date=short
+echo
+
 echo "=== Node info ==="
 hostname
 uname -a
@@ -55,35 +66,46 @@ pip install --quiet -r scripts/requirements.txt
 echo "Environment ready."
 echo
 
+# Push whatever has been measured so far. Called after each dataset, so that an
+# interrupted run still leaves its finished datasets in the repository. Testbed
+# nodes are wiped nightly, so results left only on the node are results lost.
+push_results () {
+    echo "=== Pushing results to GitHub ($1) ==="
+    git add Results/resource_measurements/
+    git commit -m "Add blocked tabular measurements ($1) from $(hostname) at $(date -Iseconds)" \
+        || echo "Nothing new to commit."
+    pushed=no
+    for attempt in 1 2 3 4 5; do
+        if git push; then
+            pushed=yes
+            break
+        fi
+        echo "Push rejected; rebasing, attempt ${attempt}..."
+        git pull --rebase --autostash --no-edit || true
+        sleep $((attempt * 10))
+    done
+    if [ "$pushed" = yes ]; then
+        echo "Pushed."
+    else
+        echo "PUSH FAILED -- the results are only on this node and the node is wiped nightly."
+    fi
+}
+
 echo "=== Blocked tabular measurement ==="
 # The fitted fold models are gitignored, so the script rebuilds them from
 # Data/Processed first. That happens outside any measured block.
-# The validated dataset is measured first: if this is interrupted, the numbers
-# Table 4.3 needs are already on disk.
-python3 scripts/measure_tabular_blocks.py
-echo
-
-echo "=== Pushing results to GitHub ==="
-git add Results/resource_measurements/
-git commit -m "Add blocked tabular measurements from $(hostname) at $(date -Iseconds)" \
-    || echo "Nothing new to commit."
-pushed=no
-for attempt in 1 2 3 4 5; do
-    if git push; then
-        pushed=yes
-        break
-    fi
-    echo "Push rejected; rebasing, attempt ${attempt}..."
-    git pull --rebase --autostash --no-edit || true
-    sleep $((attempt * 10))
+#
+# Only configuration B is measured. It is what Chapter 4 reports, and measuring
+# all three configurations on both datasets takes about six hours, which does
+# not fit between a launch and the nightly node wipe. The validated dataset goes
+# first and is pushed on its own, so an interrupted run still delivers the
+# numbers Table 4.3 needs most.
+MEASURE_DATASETS="${MEASURE_DATASETS:-validated/config_B significant/config_B}"
+for measure_dataset in $MEASURE_DATASETS; do
+    echo
+    echo "### ${measure_dataset} ###"
+    python3 scripts/measure_tabular_blocks.py --dataset "${measure_dataset}"
+    push_results "${measure_dataset}"
 done
-if [ "$pushed" = yes ]; then
-    echo "Results pushed to GitHub."
-else
-    echo "WARNING: could not push after 5 attempts. Results are still on this node"
-    echo "under Results/resource_measurements/ -- retrieve them before the nightly"
-    echo "sweep around 03:20."
-fi
-echo
 
 echo "=== Blocked tabular measurement complete ==="
