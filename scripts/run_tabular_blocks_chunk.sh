@@ -67,10 +67,14 @@ if ! python3 -c "import ensurepip" >/dev/null 2>&1; then
     apt-get install -y -qq "python3.$(python3 -c 'import sys; print(sys.version_info.minor)')-venv" \
         || apt-get install -y -qq python3-venv
 fi
-if [ ! -d .venv ]; then
+# A failed attempt can leave a .venv that has an interpreter but no activate
+# script, so test for the file actually used below and rebuild from scratch
+# rather than trusting the directory's existence.
+if [ ! -f .venv/bin/activate ]; then
+    rm -rf .venv
     python3 -m venv .venv
 fi
-if [ ! -x .venv/bin/python3 ]; then
+if [ ! -f .venv/bin/activate ]; then
     echo "The virtual environment was not created; stopping before measuring." >&2
     exit 1
 fi
