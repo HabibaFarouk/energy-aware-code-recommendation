@@ -1,0 +1,8 @@
+metric,value
+median_tokens,195.0
+p90_tokens,559.0
+p99_tokens,1318.6199999999953
+max_tokens,5344.0
+share_versions_over_limit,0.12008407286314807
+share_pairs_truncated,0.15282578234469874
+n_pairs,21410.0

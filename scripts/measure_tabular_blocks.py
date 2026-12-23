@@ -156,13 +156,24 @@ def main():
     # Chapter 4 reports, so they are left in place. Deleting them would leave
     # nothing to rebuild them from and the run would stop before measuring.
     models_root = ROOT / "Data" / "Processed" / "models"
+    # Which configuration to rebuild: the one being measured when --dataset names
+    # it, otherwise the one each dataset records as selected. These are not always
+    # the same -- the validated dataset records config_B while the high-difference
+    # subset records combined -- so measuring config_B on the subset needs the
+    # override, or the stale models of the recorded configuration are loaded.
+    overrides = {}
+    if args.dataset and "/" in args.dataset:
+        dataset_part, config_part = args.dataset.split("/", 1)
+        overrides[dataset_part] = config_part
     for metadata_path in sorted(models_root.glob("*/training_metadata.json")):
-        reported = json.loads(metadata_path.read_text(encoding="utf-8"))["feature_config"]
-        stale = metadata_path.parent / reported / "fold_models"
+        dataset_name = metadata_path.parent.name
+        recorded = json.loads(metadata_path.read_text(encoding="utf-8"))["feature_config"]
+        target = overrides.get(dataset_name, recorded)
+        stale = metadata_path.parent / target / "fold_models"
         if stale.is_dir():
-            print(f"Refitting {stale.parent.parent.name}/{reported} in this environment")
+            print(f"Refitting {dataset_name}/{target} in this environment")
             shutil.rmtree(stale)
-    export_saved_group_fold_models(ROOT)
+    export_saved_group_fold_models(ROOT, feature_config_overrides=overrides)
     print("Fold models ready.\n")
 
     state = initialize_resource_experiment(

@@ -427,7 +427,20 @@ def make_model_factories(model_hyperparameters):
     }
 
 
-def export_saved_group_fold_models(project_root):
+def export_saved_group_fold_models(project_root, feature_config_overrides=None):
+    """Refit the saved per-fold models from the recorded out-of-fold assignments.
+
+    By default each dataset's fold models are rebuilt for the feature
+    configuration named in its ``training_metadata.json``. ``feature_config_overrides``
+    maps a dataset name to a different configuration, for the case where the
+    configuration being measured is not the one recorded as selected: the
+    validated dataset records ``config_B`` while the high-difference subset
+    records ``combined``, so measuring configuration B on both needs the
+    override for the subset. The feature columns then come from the
+    per-configuration metadata written beside those models; the hyperparameters
+    and the grouping column are identical across configurations and are kept
+    from the dataset-level file.
+    """
     root = Path(project_root).resolve()
     processed_dir = root / "Data" / "Processed"
     results_root = root / "Results"
@@ -437,6 +450,24 @@ def export_saved_group_fold_models(project_root):
         model_dir = processed_dir / "models" / dataset_name
         metadata_path = model_dir / "training_metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        wanted = (feature_config_overrides or {}).get(dataset_name)
+        if wanted and wanted != metadata["feature_config"]:
+            per_config_path = model_dir / wanted / "training_metadata.json"
+            if not per_config_path.is_file():
+                raise FileNotFoundError(
+                    f"{dataset_name}: no metadata for feature configuration "
+                    f"{wanted!r} at {per_config_path}."
+                )
+            per_config = json.loads(per_config_path.read_text(encoding="utf-8"))
+            if per_config.get("feature_config") != wanted:
+                raise ValueError(
+                    f"{per_config_path} does not describe feature configuration {wanted!r}."
+                )
+            metadata = {
+                **metadata,
+                "feature_config": per_config["feature_config"],
+                "feature_columns": per_config["feature_columns"],
+            }
         feature_config = metadata["feature_config"]
         feature_columns = metadata["feature_columns"]
         hyperparameters = metadata.get("model_hyperparameters")

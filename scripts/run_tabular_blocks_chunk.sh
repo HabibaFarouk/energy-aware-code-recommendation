@@ -100,7 +100,11 @@ echo "=== Blocked tabular measurement ==="
 # not fit between a launch and the nightly node wipe. The validated dataset goes
 # first and is pushed on its own, so an interrupted run still delivers the
 # numbers Table 4.3 needs most.
-MEASURE_DATASETS="${MEASURE_DATASETS:-validated/config_B significant/config_B}"
+# The subset goes first: validated/config_B was measured on 17 December and is
+# already in the repository, so if this run is cut short the missing half is the
+# one that lands. Re-measuring validated afterwards is a bonus, and a second
+# independent reading of figures taken in another session.
+MEASURE_DATASETS="${MEASURE_DATASETS:-significant/config_B validated/config_B}"
 for measure_dataset in $MEASURE_DATASETS; do
     echo
     echo "### ${measure_dataset} ###"
