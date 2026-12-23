@@ -32,6 +32,7 @@ The four places most relevant to the measurement and the analysis:
 | How are the 15 static features computed? | `Notebooks/03_feature_engineering.ipynb`, cell 1 (`extract_static_features`), copied verbatim into `scripts/measure_feature_extraction.py` so the measured code is the code that produced the features |
 | How is energy measured, and how is the idle baseline handled? | `measurement_utils.py`: `EnergyCounter` (RAPL, polled every 30 s for wraparound) and `_paired_idle` (sampled after each task for its own duration, capped at 300 s, then scaled) |
 | Which runs are used, which are excluded, and why? | `Results/resource_measurements/<newest>_merged_testbed/merge_provenance.json`; excluded runs are kept, not deleted, under `Results/archive_excluded/` with a README |
+| How reliable are the dataset's own labels? | `scripts/check_energy_time_linearity.py`. Energy and runtime were recorded from the same executions and power is nearly constant, so the faster version should also be the lower-energy one. They agree on 53.8 % of pairs differing by under 1 J and on 99.9 % of pairs differing by over 1 kJ, which bounds how much of the models' weakness on small-gap pairs can be theirs |
 
 Two things worth knowing before reading the numbers:
 
@@ -189,6 +190,19 @@ They re-use measurements rather than making new ones, and fit nothing:
 - [scripts/bootstrap_break_even.py](scripts/bootstrap_break_even.py)
   Confidence intervals for the above, resampling whole problems rather than pairs. Writes
   `Results/break_even_bootstrap.csv`.
+
+- [scripts/check_truncation.py](scripts/check_truncation.py)
+  How many programs exceed CodeBERT's 512-token window, and whether its accuracy differs between
+  pairs that fit and pairs that were cut off. Scores the tabular models on the same split as a
+  control, since they read features rather than tokens. Needs the tokeniser, so it runs in the
+  project's virtual environment. Writes `Results/<dataset>/truncation.csv`.
+
+- [scripts/check_energy_time_linearity.py](scripts/check_energy_time_linearity.py)
+  Fits the dataset's energy against its runtime, which tests the assumption that a saving scales
+  with how often the chosen version runs, and then reports how often the faster version of a pair is
+  also the lower-energy one, broken down by the size of the energy difference. That second number
+  measures how far the dataset's labels can be trusted at each scale. Writes
+  `Results/energy_time_linearity.csv` and `Results/label_agreement_by_gap.csv`.
 
 - `scripts/run_*_chunk.sh` and [scripts/run_testbed_measurements.sh](scripts/run_testbed_measurements.sh)
   The bash files passed to `pos commands launch <node> --infile scripts/<file>.sh`. Each sets up a virtual environment, checks that RAPL counters are visible on the node, runs its measurement, and pushes the results back to this repository so they survive the nightly node wipe. Credentials live only in the node's local git config and are never committed.
