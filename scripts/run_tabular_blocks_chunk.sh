@@ -57,8 +57,22 @@ fi
 echo
 
 echo "=== Setting up Python environment ==="
+# A freshly imaged node may not carry python3-venv, in which case creating the
+# environment fails with "ensurepip is not available". Install it first when the
+# module is missing; on an image that already has it this is a no-op.
+if ! python3 -c "import ensurepip" >/dev/null 2>&1; then
+    echo "python3-venv is missing on this image; installing it."
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq "python3.$(python3 -c 'import sys; print(sys.version_info.minor)')-venv" \
+        || apt-get install -y -qq python3-venv
+fi
 if [ ! -d .venv ]; then
     python3 -m venv .venv
+fi
+if [ ! -x .venv/bin/python3 ]; then
+    echo "The virtual environment was not created; stopping before measuring." >&2
+    exit 1
 fi
 source .venv/bin/activate
 pip install --quiet --upgrade pip
